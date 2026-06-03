@@ -3,6 +3,7 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { db, usersTable, referralsTable, transactionsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
+import crypto from "crypto";
 
 const router = Router();
 
@@ -16,6 +17,15 @@ const registerSchema = z.object({
 const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(1),
+});
+
+const forgotPasswordSchema = z.object({
+  email: z.string().email(),
+});
+
+const resetPasswordSchema = z.object({
+  token: z.string().min(1),
+  password: z.string().min(8),
 });
 
 function generateReferralCode(): string {
@@ -197,6 +207,97 @@ router.get("/me", async (req, res) => {
     res.json(formatUser(user));
   } catch (err) {
     req.log.error({ err }, "me error");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.post("/forgot-password", async (req, res) => {
+  const parsed = forgotPasswordSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid email address" });
+    return;
+  }
+
+  const { email } = parsed.data;
+
+  try {
+    const [user] = await db
+      .select({ id: usersTable.id, email: usersTable.email })
+      .from(usersTable)
+      .where(eq(usersTable.email, email))
+      .limit(1);
+
+    if (!user) {
+      res.status(404).json({ error: "No account found with that email address" });
+      return;
+    }
+
+    const token = crypto.randomBytes(32).toString("hex");
+    const expiry = new Date(Date.now() + 60 * 60 * 1000);
+
+    await db
+      .update(usersTable)
+      .set({ resetToken: token, resetTokenExpiry: expiry })
+      .where(eq(usersTable.id, user.id));
+
+    const origin =
+      process.env.REPLIT_DOMAINS
+        ? `https://${process.env.REPLIT_DOMAINS.split(",")[0]}`
+        : `http://localhost:${process.env.PORT ?? 80}`;
+
+    const resetLink = `${origin}/reset-password?token=${token}`;
+
+    req.log.info({ userId: user.id }, "password reset token generated");
+
+    res.json({ resetLink });
+  } catch (err) {
+    req.log.error({ err }, "forgot-password error");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.post("/reset-password", async (req, res) => {
+  const parsed = resetPasswordSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid input" });
+    return;
+  }
+
+  const { token, password } = parsed.data;
+
+  try {
+    const [user] = await db
+      .select({
+        id: usersTable.id,
+        resetToken: usersTable.resetToken,
+        resetTokenExpiry: usersTable.resetTokenExpiry,
+      })
+      .from(usersTable)
+      .where(eq(usersTable.resetToken, token))
+      .limit(1);
+
+    if (!user) {
+      res.status(400).json({ error: "Invalid or expired reset token" });
+      return;
+    }
+
+    if (!user.resetTokenExpiry || user.resetTokenExpiry < new Date()) {
+      res.status(400).json({ error: "Reset token has expired. Please request a new one." });
+      return;
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    await db
+      .update(usersTable)
+      .set({ passwordHash, resetToken: null, resetTokenExpiry: null })
+      .where(eq(usersTable.id, user.id));
+
+    req.log.info({ userId: user.id }, "password reset successfully");
+
+    res.json({ ok: true });
+  } catch (err) {
+    req.log.error({ err }, "reset-password error");
     res.status(500).json({ error: "Internal server error" });
   }
 });

@@ -13,6 +13,8 @@ export const usersTable = pgTable("users", {
   staked: numeric("staked", { precision: 18, scale: 6 }).notNull().default("0"),
   earned: numeric("earned", { precision: 18, scale: 6 }).notNull().default("0"),
   isAdmin: boolean("is_admin").notNull().default(false),
+  resetToken: text("reset_token"),
+  resetTokenExpiry: timestamp("reset_token_expiry"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 
