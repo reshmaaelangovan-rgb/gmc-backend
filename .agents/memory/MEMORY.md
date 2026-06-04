@@ -1,0 +1,3 @@
+- [Withdrawal on-chain setup](withdrawal-onchain.md) — HOT_WALLET_PRIVATE_KEY secret required for admin withdrawal approvals to send USDT on BSC
+- [BSCScan auto-verification](bscscan-verify.md) — stake deposits auto-approved via BSCScan public API; no key needed; checks confirmed + recipient + amount
+- [DB schema additions](db-schema-additions.md) — wallet_address on users, withdrawalAddress on transactions, referralCommissionPct/minDepositAmount/welcomeBonusAmount on platform_settings
