@@ -9,6 +9,7 @@ export type User = {
   staked: number;
   earned: number;
   joinDate: string;
+  walletAddress: string | null;
 };
 
 type AuthContextType = {

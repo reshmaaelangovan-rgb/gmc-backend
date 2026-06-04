@@ -322,8 +322,10 @@ function StakingView({ user }: { user: any }) {
     setDepositOpen(true);
   };
 
+  const PLATFORM_WALLET = "0x9986254B8aDdcf23Dce4Ae840c36b4387bdeA58C";
+
   const handleCopyAddress = () => {
-    navigator.clipboard.writeText("0x7a3Bc91e2Df45FA89dA9213b5c4B9A0F3E6D1234");
+    navigator.clipboard.writeText(PLATFORM_WALLET);
     toast({ title: "Copied!", description: "Wallet address copied to clipboard." });
   };
 
@@ -366,7 +368,7 @@ function StakingView({ user }: { user: any }) {
   <div class="row"><span class="label">Date & Time</span><span class="value">${dateStr}</span></div>
   <div class="row"><span class="label">Plan</span><span class="value">${selectedPlan?.name} — ${selectedPlan?.apy} APY</span></div>
   <div class="row"><span class="label">Network</span><span class="value">BEP20 (Binance Smart Chain)</span></div>
-  <div class="row"><span class="label">Deposit Address</span><span class="value">0x7a3Bc91e2Df45FA89dA9213b5c4B9A0F3E6D1234</span></div>
+  <div class="row"><span class="label">Deposit Address</span><span class="value">0x9986254B8aDdcf23Dce4Ae840c36b4387bdeA58C</span></div>
   <div class="row"><span class="label">Min. Deposit</span><span class="value">500 USDT</span></div>
   <div class="row"><span class="label">Status</span><span class="value">Pending on-chain confirmation</span></div>
   <hr class="divider"/>
@@ -498,7 +500,7 @@ function StakingView({ user }: { user: any }) {
                   <div>
                     <Label className="text-xs text-muted-foreground uppercase tracking-wider font-bold mb-2 block">Deposit Address (BEP20)</Label>
                     <div className="flex gap-2">
-                      <Input readOnly value="0x7a3Bc91e2Df45FA89dA9213b5c4B9A0F3E6D1234" className="font-mono text-sm bg-background border-border" />
+                      <Input readOnly value={PLATFORM_WALLET} className="font-mono text-sm bg-background border-border" />
                       <Button variant="outline" size="icon" onClick={handleCopyAddress}>
                         <CheckCheck className="w-4 h-4" />
                       </Button>
@@ -1115,6 +1117,7 @@ function AppearanceCard() {
 
 function SettingsView({ user }: { user: any }) {
   const { toast } = useToast();
+  const { refreshUser } = useAuth();
   const [name, setName] = useState(user.name);
   const [toggles, setToggles] = useState({
     yields: true,
@@ -1123,6 +1126,12 @@ function SettingsView({ user }: { user: any }) {
     weekly: true
   });
   const [pinOpen, setPinOpen] = useState(false);
+  const [withdrawOpen, setWithdrawOpen] = useState(false);
+  const [withdrawAmount, setWithdrawAmount] = useState("");
+  const [withdrawAddress, setWithdrawAddress] = useState(user.walletAddress ?? "");
+  const [withdrawLoading, setWithdrawLoading] = useState(false);
+  const [walletConnecting, setWalletConnecting] = useState(false);
+  const [connectedWallet, setConnectedWallet] = useState<string | null>(user.walletAddress ?? null);
 
   const handleSaveProfile = () => {
     toast({ title: "Success", description: "Profile updated successfully." });
@@ -1136,6 +1145,63 @@ function SettingsView({ user }: { user: any }) {
 
   const handle2fa = (val: boolean) => {
     toast({ title: "Security Updated", description: `2FA is now ${val ? 'enabled' : 'disabled'}.` });
+  };
+
+  const handleConnectWallet = async () => {
+    if (!(window as any).ethereum) {
+      toast({ title: "MetaMask not found", description: "Please install the MetaMask browser extension.", variant: "destructive" });
+      return;
+    }
+    setWalletConnecting(true);
+    try {
+      const accounts: string[] = await (window as any).ethereum.request({ method: "eth_requestAccounts" });
+      const address = accounts[0];
+      const res = await fetch("/api/auth/wallet", {
+        method: "PATCH",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ walletAddress: address }),
+      });
+      if (!res.ok) throw new Error("Failed to save wallet");
+      setConnectedWallet(address);
+      setWithdrawAddress(address);
+      await refreshUser();
+      toast({ title: "Wallet Connected", description: `${address.slice(0, 6)}...${address.slice(-4)} linked to your account.` });
+    } catch (err: any) {
+      toast({ title: "Connection Failed", description: err.message ?? "Could not connect wallet.", variant: "destructive" });
+    } finally {
+      setWalletConnecting(false);
+    }
+  };
+
+  const handleWithdraw = async () => {
+    const amount = parseFloat(withdrawAmount);
+    if (!amount || amount <= 0) {
+      toast({ title: "Invalid amount", variant: "destructive" });
+      return;
+    }
+    if (!withdrawAddress || !/^0x[a-fA-F0-9]{40}$/.test(withdrawAddress)) {
+      toast({ title: "Invalid wallet address", description: "Enter a valid BSC wallet address.", variant: "destructive" });
+      return;
+    }
+    setWithdrawLoading(true);
+    try {
+      const res = await fetch("/api/transactions/withdraw", {
+        method: "POST",
+        credentials: "include",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ amount, walletAddress: withdrawAddress }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error ?? "Withdrawal failed");
+      setWithdrawOpen(false);
+      setWithdrawAmount("");
+      toast({ title: "Withdrawal Requested", description: `$${amount} USDT withdrawal submitted. Admin will process it shortly.` });
+    } catch (err: any) {
+      toast({ title: "Withdrawal Failed", description: err.message, variant: "destructive" });
+    } finally {
+      setWithdrawLoading(false);
+    }
   };
 
   return (
@@ -1160,6 +1226,33 @@ function SettingsView({ user }: { user: any }) {
         </div>
       </div>
 
+      {/* Wallet Connect + Withdraw */}
+      <div className="bg-card border border-border p-6 md:p-8 rounded-2xl shadow-sm">
+        <h3 className="text-xl font-bold font-display mb-2">BSC Wallet</h3>
+        <p className="text-sm text-muted-foreground mb-6">Connect your MetaMask wallet to enable USDT withdrawals on BEP20.</p>
+        {connectedWallet ? (
+          <div className="space-y-4">
+            <div className="flex items-center gap-3 p-4 bg-green-500/10 border border-green-500/30 rounded-xl">
+              <div className="w-3 h-3 rounded-full bg-green-500 animate-pulse" />
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-bold text-green-500">Wallet Connected</p>
+                <p className="text-xs text-muted-foreground font-mono truncate">{connectedWallet}</p>
+              </div>
+              <Button variant="outline" size="sm" onClick={handleConnectWallet} disabled={walletConnecting} className="shrink-0 text-xs">
+                Change
+              </Button>
+            </div>
+            <Button className="w-full h-12 font-bold bg-primary hover:bg-primary/90" onClick={() => { setWithdrawAddress(connectedWallet); setWithdrawOpen(true); }}>
+              <Wallet className="w-4 h-4 mr-2" /> Withdraw USDT
+            </Button>
+          </div>
+        ) : (
+          <Button className="w-full h-12 font-bold" onClick={handleConnectWallet} disabled={walletConnecting}>
+            {walletConnecting ? "Connecting…" : "Connect MetaMask"}
+          </Button>
+        )}
+      </div>
+
       <div className="bg-card border border-border p-6 md:p-8 rounded-2xl shadow-sm">
         <h3 className="text-xl font-bold font-display mb-6">Security</h3>
         <div className="space-y-6">
@@ -1181,6 +1274,50 @@ function SettingsView({ user }: { user: any }) {
       </div>
 
       <AppearanceCard />
+
+      {/* Withdraw Dialog */}
+      <Dialog open={withdrawOpen} onOpenChange={setWithdrawOpen}>
+        <DialogContent className="sm:max-w-[400px] bg-card border-border">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-display">Withdraw USDT</DialogTitle>
+            <DialogDescription>Funds will be sent to your BSC wallet on approval.</DialogDescription>
+          </DialogHeader>
+          <div className="py-4 space-y-4">
+            <div className="space-y-2">
+              <Label>Amount (USDT)</Label>
+              <Input
+                type="number"
+                min={10}
+                placeholder="Minimum 10 USDT"
+                value={withdrawAmount}
+                onChange={e => setWithdrawAmount(e.target.value)}
+                className="h-12 bg-background"
+              />
+              <p className="text-xs text-muted-foreground">Available earnings: <span className="font-bold text-green-500">${user.earned.toLocaleString()} USDT</span></p>
+            </div>
+            <div className="space-y-2">
+              <Label>Receiving Wallet (BEP20)</Label>
+              <Input
+                placeholder="0x..."
+                value={withdrawAddress}
+                onChange={e => setWithdrawAddress(e.target.value)}
+                className="h-12 bg-background font-mono text-sm"
+              />
+            </div>
+            <div className="p-3 bg-yellow-500/10 border border-yellow-500/30 rounded-xl text-xs text-yellow-400">
+              Withdrawals are processed manually within 24 hours. Ensure your address is correct — transactions are irreversible.
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <DialogClose asChild>
+              <Button variant="outline" className="flex-1">Cancel</Button>
+            </DialogClose>
+            <Button className="flex-1 font-bold bg-primary" onClick={handleWithdraw} disabled={withdrawLoading}>
+              {withdrawLoading ? "Submitting…" : "Submit Request"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <div className="bg-card border border-border p-6 md:p-8 rounded-2xl shadow-sm">
         <h3 className="text-xl font-bold font-display mb-6">Notifications</h3>

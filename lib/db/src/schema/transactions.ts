@@ -13,6 +13,7 @@ export const transactionsTable = pgTable("transactions", {
   status: text("status").notNull().default("completed"),
   description: text("description"),
   txHash: text("tx_hash"),
+  withdrawalAddress: text("withdrawal_address"),
   createdAt: timestamp("created_at").notNull().defaultNow(),
 });
 

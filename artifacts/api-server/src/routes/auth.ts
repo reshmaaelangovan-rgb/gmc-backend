@@ -4,6 +4,7 @@ import { z } from "zod";
 import { db, usersTable, referralsTable, transactionsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import crypto from "crypto";
+import { requireAuth } from "../middleware/auth";
 
 const router = Router();
 
@@ -28,6 +29,10 @@ const resetPasswordSchema = z.object({
   password: z.string().min(8),
 });
 
+const walletSchema = z.object({
+  walletAddress: z.string().regex(/^0x[a-fA-F0-9]{40}$/, "Invalid EVM wallet address"),
+});
+
 function generateReferralCode(): string {
   return "GMC" + Math.random().toString(36).substring(2, 8).toUpperCase();
 }
@@ -42,6 +47,7 @@ function formatUser(user: typeof usersTable.$inferSelect) {
     staked: Number(user.staked),
     earned: Number(user.earned),
     isAdmin: user.isAdmin,
+    walletAddress: user.walletAddress ?? null,
     joinDate: user.createdAt.toLocaleDateString("en-US", {
       month: "short",
       day: "numeric",
@@ -117,14 +123,6 @@ router.post("/register", async (req, res) => {
       });
     }
 
-    await db.insert(transactionsTable).values({
-      userId: user.id,
-      type: "bonus",
-      amount: "0",
-      status: "completed",
-      description: "Account created",
-    });
-
     req.session.userId = user.id;
     req.session.isAdmin = user.isAdmin;
 
@@ -183,26 +181,18 @@ router.post("/logout", (req, res) => {
   });
 });
 
-router.get("/me", async (req, res) => {
-  if (!req.session?.userId) {
-    res.status(401).json({ error: "Unauthorized" });
-    return;
-  }
-
+router.get("/me", requireAuth, async (req, res) => {
   try {
     const [user] = await db
       .select()
       .from(usersTable)
-      .where(eq(usersTable.id, req.session.userId))
+      .where(eq(usersTable.id, req.session.userId!))
       .limit(1);
 
     if (!user) {
-      req.session.destroy(() => {});
-      res.status(401).json({ error: "User not found" });
+      res.status(404).json({ error: "User not found" });
       return;
     }
-
-    req.session.isAdmin = user.isAdmin;
 
     res.json(formatUser(user));
   } catch (err) {
@@ -211,10 +201,31 @@ router.get("/me", async (req, res) => {
   }
 });
 
+router.patch("/wallet", requireAuth, async (req, res) => {
+  const parsed = walletSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid wallet address" });
+    return;
+  }
+
+  try {
+    const [user] = await db
+      .update(usersTable)
+      .set({ walletAddress: parsed.data.walletAddress })
+      .where(eq(usersTable.id, req.session.userId!))
+      .returning();
+
+    res.json({ walletAddress: user.walletAddress });
+  } catch (err) {
+    req.log.error({ err }, "wallet update error");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 router.post("/forgot-password", async (req, res) => {
   const parsed = forgotPasswordSchema.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: "Invalid email address" });
+    res.status(400).json({ error: "Invalid email" });
     return;
   }
 
@@ -240,18 +251,14 @@ router.post("/forgot-password", async (req, res) => {
       .set({ resetToken: token, resetTokenExpiry: expiry })
       .where(eq(usersTable.id, user.id));
 
-    const origin =
-      process.env.REPLIT_DOMAINS
-        ? `https://${process.env.REPLIT_DOMAINS.split(",")[0]}`
-        : `http://localhost:${process.env.PORT ?? 80}`;
+    const resetLink = `${req.headers.origin ?? ""}/reset-password?token=${token}`;
 
-    const resetLink = `${origin}/reset-password?token=${token}`;
-
-    req.log.info({ userId: user.id }, "password reset token generated");
-
-    res.json({ resetLink });
+    res.json({
+      message: "Password reset link generated",
+      resetLink,
+    });
   } catch (err) {
-    req.log.error({ err }, "forgot-password error");
+    req.log.error({ err }, "forgot password error");
     res.status(500).json({ error: "Internal server error" });
   }
 });
@@ -267,22 +274,13 @@ router.post("/reset-password", async (req, res) => {
 
   try {
     const [user] = await db
-      .select({
-        id: usersTable.id,
-        resetToken: usersTable.resetToken,
-        resetTokenExpiry: usersTable.resetTokenExpiry,
-      })
+      .select()
       .from(usersTable)
       .where(eq(usersTable.resetToken, token))
       .limit(1);
 
-    if (!user) {
-      res.status(400).json({ error: "Invalid or expired reset token" });
-      return;
-    }
-
-    if (!user.resetTokenExpiry || user.resetTokenExpiry < new Date()) {
-      res.status(400).json({ error: "Reset token has expired. Please request a new one." });
+    if (!user || !user.resetTokenExpiry || user.resetTokenExpiry < new Date()) {
+      res.status(400).json({ error: "Reset link is invalid or has expired" });
       return;
     }
 
@@ -293,11 +291,9 @@ router.post("/reset-password", async (req, res) => {
       .set({ passwordHash, resetToken: null, resetTokenExpiry: null })
       .where(eq(usersTable.id, user.id));
 
-    req.log.info({ userId: user.id }, "password reset successfully");
-
-    res.json({ ok: true });
+    res.json({ message: "Password reset successfully" });
   } catch (err) {
-    req.log.error({ err }, "reset-password error");
+    req.log.error({ err }, "reset password error");
     res.status(500).json({ error: "Internal server error" });
   }
 });
