@@ -330,6 +330,15 @@ export default function Admin() {
   const pendingCount = stakes.filter((s) => s.status === "pending").length;
   const pendingWithdrawalCount = withdrawals.filter((w) => w.status === "pending").length;
 
+  function downloadCsv(endpoint: string) {
+    const a = document.createElement("a");
+    a.href = `/api/admin/export/${endpoint}`;
+    a.download = "";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+  }
+
   const tabs: { id: Tab; label: string }[] = [
     { id: "overview", label: "Overview" },
     { id: "users", label: `Users (${users.length})` },
@@ -408,6 +417,12 @@ export default function Admin() {
         {/* USERS */}
         {activeTab === "users" && (
           <div className="bg-[#111118] border border-white/10 rounded-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+              <span className="text-sm font-semibold text-gray-300">{users.length} users registered</span>
+              <button onClick={() => downloadCsv("users")} className="flex items-center gap-2 px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-sm text-gray-300 transition-colors font-medium">
+                ⬇ Export CSV
+              </button>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -449,6 +464,12 @@ export default function Admin() {
         {/* STAKES */}
         {activeTab === "stakes" && (
           <div className="bg-[#111118] border border-white/10 rounded-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+              <span className="text-sm font-semibold text-gray-300">{stakes.length} stakes total · {pendingCount} pending</span>
+              <button onClick={() => downloadCsv("stakes")} className="flex items-center gap-2 px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-sm text-gray-300 transition-colors font-medium">
+                ⬇ Export CSV
+              </button>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>
@@ -574,6 +595,12 @@ export default function Admin() {
         {/* TRANSACTIONS */}
         {activeTab === "transactions" && (
           <div className="bg-[#111118] border border-white/10 rounded-2xl overflow-hidden">
+            <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+              <span className="text-sm font-semibold text-gray-300">{transactions.length} transactions total</span>
+              <button onClick={() => downloadCsv("transactions")} className="flex items-center gap-2 px-4 py-2 bg-white/5 hover:bg-white/10 border border-white/10 rounded-xl text-sm text-gray-300 transition-colors font-medium">
+                ⬇ Export CSV
+              </button>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead>

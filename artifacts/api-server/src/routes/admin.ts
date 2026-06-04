@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { z } from "zod";
 import { db, usersTable, stakesTable, transactionsTable, platformSettingsTable } from "@workspace/db";
-import { eq, sum, count, desc, and } from "drizzle-orm";
+import { eq, sum, count, desc, and, asc } from "drizzle-orm";
 import { requireAdmin } from "../middleware/auth";
 
 const router = Router();
@@ -446,6 +446,149 @@ router.patch("/settings", async (req, res) => {
     });
   } catch (err) {
     req.log.error({ err }, "admin update settings error");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+/* ─── CSV EXPORTS ─── */
+
+router.get("/export/transactions", async (req, res) => {
+  try {
+    const rows = await db
+      .select({
+        id: transactionsTable.id,
+        userName: usersTable.name,
+        userEmail: usersTable.email,
+        type: transactionsTable.type,
+        amount: transactionsTable.amount,
+        status: transactionsTable.status,
+        description: transactionsTable.description,
+        txHash: transactionsTable.txHash,
+        createdAt: transactionsTable.createdAt,
+      })
+      .from(transactionsTable)
+      .leftJoin(usersTable, eq(transactionsTable.userId, usersTable.id))
+      .orderBy(asc(transactionsTable.createdAt));
+
+    const header = ["ID","User Name","User Email","Type","Amount (USDT)","Status","Description","TX Hash","Date"].join(",");
+    const escapeCell = (v: string | number | null | undefined) => {
+      const s = v == null ? "" : String(v);
+      return s.includes(",") || s.includes('"') || s.includes("\n") ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const lines = rows.map(r => [
+      r.id,
+      escapeCell(r.userName),
+      escapeCell(r.userEmail),
+      r.type,
+      Number(r.amount).toFixed(2),
+      r.status,
+      escapeCell(r.description),
+      escapeCell(r.txHash),
+      r.createdAt ? new Date(r.createdAt).toISOString() : "",
+    ].join(","));
+
+    const csv = [header, ...lines].join("\r\n");
+    const filename = `gmc-transactions-${new Date().toISOString().slice(0, 10)}.csv`;
+    res.setHeader("Content-Type", "text/csv");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.send(csv);
+  } catch (err) {
+    req.log.error({ err }, "admin export transactions error");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/export/users", async (req, res) => {
+  try {
+    const rows = await db
+      .select({
+        id: usersTable.id,
+        name: usersTable.name,
+        email: usersTable.email,
+        balance: usersTable.balance,
+        staked: usersTable.staked,
+        earned: usersTable.earned,
+        referralCode: usersTable.referralCode,
+        referredBy: usersTable.referredBy,
+        walletAddress: usersTable.walletAddress,
+        isAdmin: usersTable.isAdmin,
+        createdAt: usersTable.createdAt,
+      })
+      .from(usersTable)
+      .orderBy(asc(usersTable.createdAt));
+
+    const header = ["ID","Name","Email","Balance (USDT)","Staked (USDT)","Earned (USDT)","Referral Code","Referred By","Wallet Address","Is Admin","Joined"].join(",");
+    const escapeCell = (v: string | number | boolean | null | undefined) => {
+      const s = v == null ? "" : String(v);
+      return s.includes(",") || s.includes('"') || s.includes("\n") ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const lines = rows.map(r => [
+      r.id,
+      escapeCell(r.name),
+      escapeCell(r.email),
+      Number(r.balance).toFixed(2),
+      Number(r.staked).toFixed(2),
+      Number(r.earned).toFixed(2),
+      r.referralCode,
+      escapeCell(r.referredBy),
+      escapeCell(r.walletAddress),
+      r.isAdmin ? "Yes" : "No",
+      r.createdAt ? new Date(r.createdAt).toISOString() : "",
+    ].join(","));
+
+    const csv = [header, ...lines].join("\r\n");
+    const filename = `gmc-users-${new Date().toISOString().slice(0, 10)}.csv`;
+    res.setHeader("Content-Type", "text/csv");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.send(csv);
+  } catch (err) {
+    req.log.error({ err }, "admin export users error");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+router.get("/export/stakes", async (req, res) => {
+  try {
+    const rows = await db
+      .select({
+        id: stakesTable.id,
+        userName: usersTable.name,
+        userEmail: usersTable.email,
+        amount: stakesTable.amount,
+        plan: stakesTable.plan,
+        apy: stakesTable.apy,
+        status: stakesTable.status,
+        txHash: stakesTable.txHash,
+        createdAt: stakesTable.createdAt,
+      })
+      .from(stakesTable)
+      .leftJoin(usersTable, eq(stakesTable.userId, usersTable.id))
+      .orderBy(asc(stakesTable.createdAt));
+
+    const header = ["ID","User Name","User Email","Amount (USDT)","Plan","APY (%)","Status","TX Hash","Date"].join(",");
+    const escapeCell = (v: string | number | null | undefined) => {
+      const s = v == null ? "" : String(v);
+      return s.includes(",") || s.includes('"') || s.includes("\n") ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+    const lines = rows.map(r => [
+      r.id,
+      escapeCell(r.userName),
+      escapeCell(r.userEmail),
+      Number(r.amount).toFixed(2),
+      r.plan,
+      Number(r.apy).toFixed(2),
+      r.status,
+      escapeCell(r.txHash),
+      r.createdAt ? new Date(r.createdAt).toISOString() : "",
+    ].join(","));
+
+    const csv = [header, ...lines].join("\r\n");
+    const filename = `gmc-stakes-${new Date().toISOString().slice(0, 10)}.csv`;
+    res.setHeader("Content-Type", "text/csv");
+    res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+    res.send(csv);
+  } catch (err) {
+    req.log.error({ err }, "admin export stakes error");
     res.status(500).json({ error: "Internal server error" });
   }
 });
