@@ -1,4 +1,7 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from "react";
+import { API_BASE } from "@/lib/api";
+
+// const API_BASE= "https://xiadot.com/gmc-backend/api/";
 
 export type User = {
   id: number;
@@ -25,7 +28,7 @@ type AuthContextType = {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 async function apiFetch(path: string, options?: RequestInit) {
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(`${API_BASE}${path}`, {
     ...options,
     credentials: "include",
     headers: {
@@ -63,11 +66,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       method: "POST",
       body: JSON.stringify({ email, password }),
     });
-    if (!res.ok) {
-      const data = await res.json();
-      throw new Error(data.error ?? "Login failed");
-    }
+
     const data = await res.json();
+
+    if (!res.ok) {
+      throw new Error(
+        data.message ||
+        data.error ||
+        "Login failed"
+      );
+    }
+
     setUser(data);
   };
 

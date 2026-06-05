@@ -19,22 +19,26 @@ export default function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email || !password) {
-      setError("Please fill in all fields.");
-      return;
-    }
-    setError("");
-    setLoading(true);
-    try {
-      await login(email, password);
-      setLocation("/dashboard");
-    } catch (err: any) {
-      setError(err?.message ?? "Login failed. Please try again.");
-      setLoading(false);
-    }
-  };
+const handleSubmit = async (e: React.FormEvent) => {
+  e.preventDefault();
+
+  if (!email || !password) {
+    setError("Please fill in all fields.");
+    return;
+  }
+
+  setError("");
+  setLoading(true);
+
+  try {
+    await login(email, password);
+    setLocation("/dashboard");
+  } catch (err: any) {
+    setError(err?.message || "Login failed. Please try again.");
+  } finally {
+    setLoading(false);
+  }
+};
 
   return (
     <div className="min-h-screen bg-background flex text-foreground font-sans">

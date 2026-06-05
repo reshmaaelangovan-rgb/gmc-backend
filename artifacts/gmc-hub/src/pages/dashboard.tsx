@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from "react";
+import { API_BASE } from "@/lib/api";
 import { useLocation } from "wouter";
 import { motion } from "framer-motion";
 import { useTheme } from "@/context/theme-context";
@@ -575,7 +576,7 @@ function TransactionsView() {
   const { toast } = useToast();
 
   useEffect(() => {
-    fetch("/api/transactions", { credentials: "include" })
+    fetch(`${API_BASE}/api/transactions`, { credentials: "include" })
       .then((r) => r.json())
       .then((data: any[]) => {
         if (!Array.isArray(data)) return;
@@ -710,7 +711,7 @@ function ReferralsView({ user }: { user: any }) {
   const [refData, setRefData] = useState<ReferralData | null>(null);
 
   useEffect(() => {
-    fetch("/api/referrals", { credentials: "include" })
+    fetch(`${API_BASE}/api/referrals`, { credentials: "include" })
       .then((r) => r.json())
       .then((d) => setRefData(d))
       .catch(() => {});
@@ -824,7 +825,7 @@ function CalculatorView() {
   const [showCompoundingModule, setShowCompoundingModule] = useState(true);
 
   useEffect(() => {
-    fetch("/api/settings")
+    fetch(`${API_BASE}/api/settings`)
       .then((r) => r.json())
       .then((data) => setShowCompoundingModule(data.showCompoundingModule ?? true))
       .catch(() => {});
@@ -1156,7 +1157,7 @@ function SettingsView({ user }: { user: any }) {
     try {
       const accounts: string[] = await (window as any).ethereum.request({ method: "eth_requestAccounts" });
       const address = accounts[0];
-      const res = await fetch("/api/auth/wallet", {
+      const res = await fetch(`${API_BASE}/api/auth/wallet`, {
         method: "PATCH",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
@@ -1186,7 +1187,7 @@ function SettingsView({ user }: { user: any }) {
     }
     setWithdrawLoading(true);
     try {
-      const res = await fetch("/api/transactions/withdraw", {
+      const res = await fetch(`${API_BASE}/api/transactions/withdraw`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },

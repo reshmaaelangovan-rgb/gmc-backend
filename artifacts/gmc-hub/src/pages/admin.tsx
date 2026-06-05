@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
+import { API_BASE } from "@/lib/api";
 
 type Status = "loading" | "login" | "denied" | "dashboard";
 type Tab = "overview" | "users" | "stakes" | "transactions" | "withdrawals" | "settings";
@@ -112,12 +113,12 @@ export default function Admin() {
 
   const loadDashboard = useCallback(async () => {
     const [statsRes, usersRes, stakesRes, txRes, wdRes, settingsRes] = await Promise.all([
-      fetch("/api/admin/stats", { credentials: "include" }),
-      fetch("/api/admin/users", { credentials: "include" }),
-      fetch("/api/admin/stakes", { credentials: "include" }),
-      fetch("/api/admin/transactions", { credentials: "include" }),
-      fetch("/api/admin/withdrawals", { credentials: "include" }),
-      fetch("/api/admin/settings", { credentials: "include" }),
+      fetch(`${API_BASE}/api/admin/stats`, { credentials: "include" }),
+      fetch(`${API_BASE}/api/admin/users`, { credentials: "include" }),
+      fetch(`${API_BASE}/api/admin/stakes`, { credentials: "include" }),
+      fetch(`${API_BASE}/api/admin/transactions`, { credentials: "include" }),
+      fetch(`${API_BASE}/api/admin/withdrawals`, { credentials: "include" }),
+      fetch(`${API_BASE}/api/admin/settings`, { credentials: "include" }),
     ]);
     if (statsRes.ok) {
       const [statsData, usersData, stakesData, txData, wdData, settingsData] = await Promise.all([
@@ -144,7 +145,7 @@ export default function Admin() {
   }, []);
 
   useEffect(() => {
-    fetch("/api/admin/stats", { credentials: "include" }).then((res) => {
+    fetch(`${API_BASE}/api/admin/stats`, { credentials: "include" }).then((res) => {
       if (res.status === 401) setStatus("login");
       else if (res.status === 403) setStatus("denied");
       else if (res.ok) loadDashboard();
@@ -157,7 +158,7 @@ export default function Admin() {
     setLoginLoading(true);
     setLoginError("");
     try {
-      const res = await fetch("/api/auth/login", {
+      const res = await fetch(`${API_BASE}/api/auth/login`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -167,7 +168,7 @@ export default function Admin() {
       if (!res.ok) { setLoginError(data.error ?? "Login failed"); return; }
       if (!data.isAdmin) {
         setLoginError("Access denied. Admin accounts only.");
-        await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+        await fetch(`${API_BASE}/api/auth/logout`, { method: "POST", credentials: "include" });
         return;
       }
       await loadDashboard();
@@ -179,7 +180,7 @@ export default function Admin() {
   }
 
   async function handleLogout() {
-    await fetch("/api/auth/logout", { method: "POST", credentials: "include" });
+    await fetch(`${API_BASE}/api/auth/logout`, { method: "POST", credentials: "include" });
     setStatus("login");
     setStats(null);
     setUsers([]);
@@ -193,7 +194,7 @@ export default function Admin() {
   async function updateStakeStatus(stakeId: number, newStatus: string) {
     setActionLoading(stakeId);
     try {
-      const res = await fetch(`/api/admin/stakes/${stakeId}/status`, {
+      const res = await fetch(`${API_BASE}/api/admin/stakes/${stakeId}/status`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -201,7 +202,7 @@ export default function Admin() {
       });
       if (res.ok) {
         setStakes((prev) => prev.map((s) => (s.id === stakeId ? { ...s, status: newStatus } : s)));
-        fetch("/api/admin/stats", { credentials: "include" }).then((r) => r.json()).then(setStats);
+        fetch(`${API_BASE}/api/admin/stats`, { credentials: "include" }).then((r) => r.json()).then(setStats);
       }
     } finally {
       setActionLoading(null);
@@ -211,7 +212,7 @@ export default function Admin() {
   async function updateStakePlan(stakeId: number) {
     setActionLoading(stakeId);
     try {
-      const res = await fetch(`/api/admin/stakes/${stakeId}/plan`, {
+      const res = await fetch(`${API_BASE}/api/admin/stakes/${stakeId}/plan`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
@@ -230,14 +231,14 @@ export default function Admin() {
   async function handleWithdrawalAction(id: number, action: "approve" | "reject") {
     setActionLoading(id);
     try {
-      const res = await fetch(`/api/admin/withdrawals/${id}/${action}`, {
+      const res = await fetch(`${API_BASE}/api/admin/withdrawals/${id}/${action}`, {
         method: "POST",
         credentials: "include",
       });
       const data = await res.json();
       if (res.ok) {
         setWithdrawals((prev) => prev.map((w) => w.id === id ? { ...w, status: data.status ?? (action === "approve" ? "completed" : "cancelled"), txHash: data.txHash ?? w.txHash } : w));
-        fetch("/api/admin/stats", { credentials: "include" }).then((r) => r.json()).then(setStats);
+        fetch(`${API_BASE}/api/admin/stats`, { credentials: "include" }).then((r) => r.json()).then(setStats);
       } else {
         alert(data.error ?? "Action failed");
       }
@@ -255,7 +256,7 @@ export default function Admin() {
     if (patch.minDepositAmount !== undefined) payload.minDepositAmount = patch.minDepositAmount;
     if (patch.welcomeBonusAmount !== undefined) payload.welcomeBonusAmount = patch.welcomeBonusAmount;
     try {
-      const res = await fetch("/api/admin/settings", {
+      const res = await fetch(`${API_BASE}/api/admin/settings`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         credentials: "include",

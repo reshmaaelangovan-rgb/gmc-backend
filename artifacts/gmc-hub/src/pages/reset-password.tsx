@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { API_BASE } from "@/lib/api";
 import { useLocation, Link } from "wouter";
 import { motion } from "framer-motion";
 import { GmcLogoFull } from "@/components/ui/logo";
@@ -37,7 +38,7 @@ export default function ResetPassword() {
     setError("");
     setLoading(true);
     try {
-      const res = await fetch("/api/auth/reset-password", {
+      const res = await fetch(`${API_BASE}/api/auth/reset-password`, {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },

@@ -135,9 +135,12 @@ router.post("/register", async (req, res) => {
 
 router.post("/login", async (req, res) => {
   const parsed = loginSchema.safeParse(req.body);
+
   if (!parsed.success) {
-    res.status(400).json({ error: "Invalid input" });
-    return;
+    return res.status(400).json({
+      error: "Invalid input",
+      message: "Please enter a valid email and password.",
+    });
   }
 
   const { email, password } = parsed.data;
@@ -150,23 +153,47 @@ router.post("/login", async (req, res) => {
       .limit(1);
 
     if (!user) {
-      res.status(401).json({ error: "Invalid email or password" });
-      return;
+      return res.status(401).json({
+        error: "Invalid credentials",
+        message: "Invalid email or password.",
+      });
     }
 
-    const valid = await bcrypt.compare(password, user.passwordHash);
-    if (!valid) {
-      res.status(401).json({ error: "Invalid email or password" });
-      return;
+    const validPassword = await bcrypt.compare(password, user.passwordHash);
+
+    if (!validPassword) {
+      return res.status(401).json({
+        error: "Invalid credentials",
+        message: "Invalid email or password.",
+      });
     }
 
     req.session.userId = user.id;
-    req.session.isAdmin = user.isAdmin;
+    req.session.isAdmin = Boolean(user.isAdmin);
 
-    res.json(formatUser(user));
-  } catch (err) {
-    req.log.error({ err }, "login error");
-    res.status(500).json({ error: "Internal server error" });
+    return res.status(200).json({
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      referralCode: user.referralCode,
+      balance: Number(user.balance ?? 0),
+      staked: Number(user.staked ?? 0),
+      earned: Number(user.earned ?? 0),
+      isAdmin: Boolean(user.isAdmin),
+      walletAddress: user.walletAddress ?? null,
+      joinDate: user.createdAt
+        ? new Date(user.createdAt).toLocaleDateString("en-US", {
+          month: "short",
+          day: "numeric",
+          year: "numeric",
+        })
+        : "",
+    });
+  } catch (err: any) {
+    return res.status(500).json({
+      error: "Internal server error",
+      message: err?.message || "Something went wrong while logging in.",
+    });
   }
 });
 
